@@ -213,7 +213,7 @@ small.hint{display:block;color:var(--mut);font-size:12px;margin-top:6px;line-hei
 
 <script>
 /* ================= 資料 ================= */
-const APP_VERSION='v5.12';
+const APP_VERSION='v5.13';
 const LS='songhuoben_v1';
 const autoOn=()=>S.local.autoSync!==false;
 const DEF_SETTINGS={id:'main',rate:2.5,payOffset:13,weeklyFixed:0,fuelPerKm:0,me:'Aiden',partner:'Frankie',
@@ -887,15 +887,16 @@ function settleText(){const{from,to,rows,all,T}=settleData(),P=S.settings.partne
   const L=[`${md(from)}–${md(to)} 送貨件數`];
   all.forEach(({d,c,st})=>L.push(st==='off'?`${md(d.date)}(${wd(d.date)}) 全員休息`:st==='none'?`${md(d.date)}(${wd(d.date)}) 未記錄`:`${md(d.date)}(${wd(d.date)}) 總${c.T??'-'}｜${M} ${st==='meoff'?'休假':c.delivered}｜${P} ${c.fDelivered??'-'}${c.supOn?`｜${c.supName} ${c.sDelivered??'-'}`:''}`));
   L.push(`合計：${M} ${T.me} 件 ${money(T.pay)}｜${P} ${T.f} 件${T.supDays?`｜支援 ${T.sup} 件`:''}`);
+  L.push(`${M}+${P}（不含支援）：${T.me+T.f} 件${T.fMissing?'（有天缺數字）':''}`);
   if(T.ded)L.push(`扣款：−${money(T.ded)}　${M} 實領 ${money(T.pay-T.ded)}`);
   L.push(`未送 ${T.myRet+T.fRet+T.sRet+T.miss} 件`);
   return L.join('\n')}
 async function copySettle(){const t=settleText();try{await navigator.clipboard.writeText(t);toast('已複製，可直接貼給會計')}
   catch(e){const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy');toast('已複製')}catch(_){toast('複製失敗')}a.remove()}}
 function csvSettle(){const{from,to,rows,all,T}=settleData(),P=S.settings.partner,M=S.settings.me;
-  const out=[['日期','星期','總件數',M,P,'支援','未送',M+'扣款']];
-  all.forEach(({d,c,st})=>out.push((st==='off'||st==='none')?[d.date,wd(d.date),st==='off'?'全員休息':'未記錄']:[d.date,wd(d.date),c.T??'',st==='meoff'?'休假':c.delivered,c.fDelivered??'',c.supOn?(c.sDelivered??''):'',c.myRet+c.fRet+c.sRet+c.myMissing+c.otherMissing,c.ded||'']));
-  out.push(['合計','',T.total,T.me,T.f,T.sup,T.myRet+T.fRet+T.sRet+T.miss,T.ded||'']);
+  const out=[['日期','星期','總件數',M,P,M+'+'+P,'支援','未送',M+'扣款']];
+  all.forEach(({d,c,st})=>out.push((st==='off'||st==='none')?[d.date,wd(d.date),st==='off'?'全員休息':'未記錄']:[d.date,wd(d.date),c.T??'',st==='meoff'?'休假':c.delivered,c.fDelivered??'',c.fDelivered==null?'':(st==='meoff'?0:c.delivered)+c.fDelivered,c.supOn?(c.sDelivered??''):'',c.myRet+c.fRet+c.sRet+c.myMissing+c.otherMissing,c.ded||'']));
+  out.push(['合計','',T.total,T.me,T.f,T.me+T.f,T.sup,T.myRet+T.fRet+T.sRet+T.miss,T.ded||'']);
   out.push([M+' 薪資','',(T.pay).toFixed(2)]);if(T.ded)out.push([M+' 實領（扣款後）','',(T.pay-T.ded).toFixed(2)]);
   dl(`ParcelPay結算_${from}_${to}.csv`,csv(out),'text/csv;charset=utf-8')}
 function vSettle(){
@@ -917,6 +918,7 @@ function vSettle(){
   <div class="card"><h3>每人合計</h3>
     <div class="kv"><span>${M}</span><b>${T.me} 件 · ${moneyH(T.pay)}</b></div>
     <div class="kv"><span>${P}</span><b>${T.f} 件 · ${moneyH(T.fPay)}</b></div>
+    <div class="kv"><span>兩人合計（不含支援）</span><b class="acc">${T.me+T.f}${T.fMissing?'*':''} 件</b></div>
     ${hasSup?`<div class="kv"><span>支援（${T.supDays} 天）</span><b>${T.sup} 件</b></div>`:''}
     ${T.ded?`<div class="kv"><span>${M} 扣款</span><b class="badc">−${moneyH(T.ded)}</b></div><div class="kv"><span>${M} 實領</span><b class="okc">${moneyH(T.pay-T.ded)}</b></div>`:''}
     ${T.dedPend?`<div class="kv"><span>待確認扣款（未計入）</span><b class="warnc">${moneyH(T.dedPend)}</b></div>`:''}
@@ -985,6 +987,7 @@ function vPay(){
     ${w.dedPend?`<div class="kv"><span class="mut">待確認扣款（未計入）</span><b class="warnc">${moneyH(w.dedPend)}</b></div>`:''}
     ${w.R.extras.map(x=>`<div class="kv"><span>${esc(x.label)}</span><span><b class="okc">+${moneyH(Number(x.amt)||0)}</b><button class="xbtn" onclick="wkDel('${ws}','extras','${x.id}')" aria-label="刪除">✕</button></span></div>`).join('')}
     ${w.extra?`<div class="kv"><span>應領合計</span><b class="acc">${moneyH(w.exp)}</b></div>`:''}
+    <div class="kv"><span>兩人合計（不含支援）</span><b class="acc">${w.fKnown?`${w.me+w.f} 件`:`${w.me+w.f}* 件`}</b></div>
     <div class="kv"><span class="mut">扣油錢、成本後實收</span><b>${moneyH(w.net)}</b></div>
     ${w.R.pays.length?`<div class="evlist" style="margin-top:8px">${w.R.pays.slice().sort((a,b)=>a.date<b.date?-1:1).map(x=>`<div class="dedr"><div><b class="${x.st==='in'?'okc':'warnc'}">${moneyH(Number(x.amt)||0)}</b><div class="sub">${md(x.date)}（${wd(x.date)}）${x.note?' · '+esc(x.note):''}</div></div><button class="chip pick ${x.st==='in'?'sel':''}" onclick="payToggle('${ws}','${x.id}')">${x.st==='in'?'已入帳':'待核准'}</button><button class="del" onclick="wkDel('${ws}','pays','${x.id}')" aria-label="刪除">✕</button></div>`).join('')}</div>`:''}
     ${diff!=null?`<div class="g3" style="margin-top:8px"><div><div class="mut">已入帳</div><b class="okc">${moneyH(w.rin)}</b></div><div><div class="mut">待核准</div><b class="${w.rwait?'warnc':'mut'}">${moneyH(w.rwait)}</b></div><div><div class="mut">差額</div><b class="${Math.abs(diff)<0.005?'okc':'badc'}">${Math.abs(diff)<0.005?'✓ 對上':moneyH(diff)}</b></div></div>`:''}
@@ -1174,9 +1177,9 @@ function csvDays(){
 }
 function csvWeeks(){
   const P=S.settings.partner;
-  const rows=[['週起','週迄','發薪日','工作天','我送達','件數薪資','扣款','補貼獎金','應領合計',P+'送達','支援送達','我退件',P+'退件','公里','油錢','固定成本','實收','已入帳','待核准','差額','補貼明細','入帳明細']];
+  const rows=[['週起','週迄','發薪日','工作天','我送達','件數薪資','扣款','補貼獎金','應領合計',P+'送達','兩人合計(不含支援)','支援送達','我退件',P+'退件','公里','油錢','固定成本','實收','已入帳','待核准','差額','補貼明細','入帳明細']];
   weeksAgg().slice().reverse().forEach(w=>{const any=w.hasIn||w.rwait;
-    rows.push([w.ws,addDays(w.ws,6),w.pd,w.days,w.me,w.pay.toFixed(2),w.ded.toFixed(2),w.extra.toFixed(2),w.exp.toFixed(2),w.fKnown?w.f:'',w.sup,w.myRet,w.fRet,w.km,w.fuel.toFixed(2),w.fixed.toFixed(2),w.net.toFixed(2),any?w.rin.toFixed(2):'',any?w.rwait.toFixed(2):'',any?(w.rin+w.rwait-w.exp).toFixed(2):'',
+    rows.push([w.ws,addDays(w.ws,6),w.pd,w.days,w.me,w.pay.toFixed(2),w.ded.toFixed(2),w.extra.toFixed(2),w.exp.toFixed(2),w.fKnown?w.f:'',w.fKnown?w.me+w.f:'',w.sup,w.myRet,w.fRet,w.km,w.fuel.toFixed(2),w.fixed.toFixed(2),w.net.toFixed(2),any?w.rin.toFixed(2):'',any?w.rwait.toFixed(2):'',any?(w.rin+w.rwait-w.exp).toFixed(2):'',
       w.R.extras.map(x=>`${x.label} ${x.amt}`).join('; '),w.R.pays.map(x=>`${x.date} ${x.amt}${x.st==='wait'?'(待核准)':''}${x.note?' '+x.note:''}`).join('; ')])});
   dl(`送貨每週_${today()}.csv`,csv(rows),'text/csv;charset=utf-8');
 }
