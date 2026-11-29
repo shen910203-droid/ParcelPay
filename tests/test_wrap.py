@@ -17,7 +17,7 @@ WRAP="""()=>{const out=[];const w=document.createTreeWalker(document.getElementB
  document.querySelectorAll('#view *').forEach(e=>{if(e.offsetParent&&e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).overflow!=='visible'&&!e.matches('input,textarea,.tbl'))out.push('CLIP '+(e.className||e.tagName)+' :: '+e.textContent.trim().slice(0,30))});
  return [...new Set(out)]}"""
 screens=[('home',"go('day');exitRun();setDate(today())"),('run',"openRun()"),('runList',"S.ui.run=today();render()"),('menu',"pkMenu('130')"),('menuClose',"closeSheet()"),('runDeliv',"exitRun();openRun()"),('meoff',"exitRun();setDate(addDays(today(),-1))"),('fOff',"setDate(addDays(today(),-3))"),('alloff',"setDate(addDays(today(),-2))"),
- ('locked',"setDate(addDays(today(),-7))"),('prep',"setDate(addDays(today(),1));openRun()"),('settle',"exitRun();S.ui.wv='settle';setSettle('this');go('week')"),('settleLast',"setSettle('last')"),('settleTwo',"S.ui.s2=true;S.ui.sMiss=false;render()"),('settleTwoMiss',"S.ui.sMiss=true;render()"),('pay',"S.ui.wv='pay';render()"),
+ ('locked',"setDate(addDays(today(),-7))"),('prep',"setDate(addDays(today(),1));openRun()"),('settle',"exitRun();S.ui.wv='settle';setSettle('this');go('week')"),('settleLast',"setSettle('last')"),('settleMiss',"S.ui.sMiss=true;render()"),('settleTwo',"S.ui.s2=true;S.ui.sMiss=false;render()"),('settleTwoMiss',"S.ui.sMiss=true;render()"),('pay',"S.ui.wv='pay';render()"),
  ('fuel',"go('fuel')"),('stat',"go('stat')"),('set',"go('set')")]
 with sync_playwright() as p:
     b=p.chromium.launch();errs=[]

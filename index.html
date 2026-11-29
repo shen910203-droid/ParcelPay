@@ -213,7 +213,7 @@ small.hint{display:block;color:var(--mut);font-size:12px;margin-top:6px;line-hei
 
 <script>
 /* ================= 資料 ================= */
-const APP_VERSION='v5.14';
+const APP_VERSION='v5.15';
 const LS='songhuoben_v1';
 const autoOn=()=>S.local.autoSync!==false;
 const DEF_SETTINGS={id:'main',rate:2.5,payOffset:13,weeklyFixed:0,fuelPerKm:0,me:'Aiden',partner:'Frankie',
@@ -883,39 +883,46 @@ function settleData(){const[from,to]=settleRange();
     sup:sum(rows,x=>x.c.sDelivered||0),supDays:rows.filter(x=>x.c.supOn).length,work:all.filter(x=>x.st==='work').length,meoff:all.filter(x=>x.st==='meoff').length,myRet:sum(rows,x=>x.c.myRet),fRet:sum(rows,x=>x.c.fRet),sRet:sum(rows,x=>x.c.sRet),
     miss:sum(rows,x=>x.c.myMissing+x.c.otherMissing),ded:sum(all,x=>x.c.ded),dedPend:sum(all,x=>x.c.dedPend)};
   return{from,to,rows,all,T}}
-/* 結算表兩個勾選（v5.14）：S.ui.s2 = 只看我們兩人（不含支援，只算送達）；S.ui.sMiss = 顯示未送（預設顯示） */
-const sTwo=()=>!!S.ui.s2,sMiss=()=>S.ui.sMiss!==false;
-const pairOf=(c,st)=>c.fDelivered==null?null:(st==='meoff'?0:c.delivered)+c.fDelivered;   // 兩人送達：我休假那天只有同事
+/* 結算表兩個勾選（v5.15，App 會記住）：S.ui.s2 = 只看我們兩人；S.ui.sMiss = 顯示未送（預設不顯示）
+   第一欄：不只看兩人＋顯示未送 → 「派單總數」= 系統總件數 = 我+同事+支援+未送；其他三種 → 「合計」= 後面幾欄相加
+     不勾兩人、不顯示未送：合計 = 我 + 同事 + 支援（送達）
+     只看兩人、不顯示未送：合計 = 我 + 同事
+     只看兩人、顯示未送：合計 = 我 + 同事 + 兩人的未送（不含支援退件） */
+const sTwo=()=>!!S.ui.s2,sMiss=()=>S.ui.sMiss===true;
 const unOf=(c,two)=>c.myRet+c.myMissing+c.fRet+c.otherMissing+(two?0:c.sRet);          // 兩人模式不算支援退件
-/* 複製給會計（v5.14）：每天一段（日期一行、數字一行），段落之間空一行，貼到 LINE 不會擠在一起 */
-function settleText(){const{from,to,rows,all,T}=settleData(),P=S.settings.partner,M=S.settings.me,two=sTwo(),mi=sMiss();
+const firstLbl=(two,mi)=>!two&&mi?'派單總數':'合計';
+function firstOf(c,st,two,mi){if(!two&&mi)return c.T;
+  const f=c.fOff?0:c.fDelivered;if(f==null)return null;let s=(st==='meoff'?0:c.delivered)+f;
+  if(!two&&c.supOn){if(c.sDelivered==null)return null;s+=c.sDelivered}
+  return mi?s+unOf(c,two):s}
+function firstTot(rows,two,mi){let t=0,bad=false;rows.forEach(x=>{const v=firstOf(x.c,x.st,two,mi);if(v==null)bad=true;else t+=v});return{t,bad}}
+/* 複製給會計：每天一段（日期一行、數字一行），段落之間空一行，貼到 LINE 不會擠在一起 */
+function settleText(){const{from,to,rows,all,T}=settleData(),P=S.settings.partner,M=S.settings.me,two=sTwo(),mi=sMiss(),lb=firstLbl(two,mi);
   const B=[`${md(from)}–${md(to)} 送貨件數${two?`（${M}+${P}，不含支援）`:''}`];
   all.forEach(({d,c,st})=>{const h=`${md(d.date)}(${wd(d.date)})`,me=st==='meoff'?'休假':c.delivered,fr=c.fOff?'休假':(c.fDelivered??'-');
     if(st==='off')B.push(`${h}\n全員休息`);else if(st==='none')B.push(`${h}\n未記錄`);
-    else if(two)B.push(`${h}\n兩人 ${pairOf(c,st)??'-'}｜${M} ${me}｜${P} ${fr}`);
-    else B.push(`${h}\n總 ${c.T??'-'}｜${M} ${me}｜${P} ${fr}${c.supOn?`｜${c.supName} ${c.sDelivered??'-'}`:''}`)});
-  const miss=T.fMissing?'（有天缺數字）':'',L=[];
-  if(two){L.push(`合計：${T.me+T.f} 件${miss}`,`${M} ${T.me} 件｜${P} ${T.f} 件`)}
-  else{L.push(`合計：${M} ${T.me} 件 ${money(T.pay)}`,`${P} ${T.f} 件${T.supDays?`｜支援 ${T.sup} 件`:''}`,`兩人（不含支援）：${T.me+T.f} 件${miss}`);
+    else B.push(`${h}\n${lb} ${firstOf(c,st,two,mi)??'-'}｜${M} ${me}｜${P} ${fr}${!two&&c.supOn?`｜${c.supName} ${c.sDelivered??'-'}`:''}${mi?`｜未送 ${unOf(c,two)}`:''}`)});
+  const ft=firstTot(rows,two,mi),miss=ft.bad||T.fMissing?'（有天缺數字）':'',L=[`${lb}：${ft.t} 件${miss}`];
+  if(two)L.push(`${M} ${T.me} 件｜${P} ${T.f} 件`);
+  else{L.push(`${M} ${T.me} 件 ${money(T.pay)}`,`${P} ${T.f} 件${T.supDays?`｜支援 ${T.sup} 件`:''}`,`兩人（不含支援）：${T.me+T.f} 件`);
     if(T.ded)L.push(`扣款 −${money(T.ded)}｜${M} 實領 ${money(T.pay-T.ded)}`)}
   if(mi)L.push(`未送 ${sum(rows,x=>unOf(x.c,two))} 件`);
   B.push(L.join('\n'));
   return B.join('\n\n')}
 async function copySettle(){const t=settleText();try{await navigator.clipboard.writeText(t);toast('已複製，可直接貼給會計')}
   catch(e){const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy');toast('已複製')}catch(_){toast('複製失敗')}a.remove()}}
-function csvSettle(){const{from,to,rows,all,T}=settleData(),P=S.settings.partner,M=S.settings.me,two=sTwo(),mi=sMiss();
-  const head=two?['日期','星期','兩人',M,P]:['日期','星期','總件數',M,P,M+'+'+P,'支援'];if(mi)head.push('未送');if(!two)head.push(M+'扣款');
+function csvSettle(){const{from,to,rows,all,T}=settleData(),P=S.settings.partner,M=S.settings.me,two=sTwo(),mi=sMiss(),lb=firstLbl(two,mi);
+  const head=['日期','星期',lb,M,P];if(!two)head.push('支援');if(mi)head.push('未送');if(!two)head.push(M+'扣款');
   const out=[head];
   all.forEach(({d,c,st})=>{if(st==='off'||st==='none'){out.push([d.date,wd(d.date),st==='off'?'全員休息':'未記錄']);return}
-    const me=st==='meoff'?'休假':c.delivered,pr=pairOf(c,st)??'',fr=c.fOff?'休假':(c.fDelivered??'');
-    const r=two?[d.date,wd(d.date),pr,me,fr]:[d.date,wd(d.date),c.T??'',me,fr,pr,c.supOn?(c.sDelivered??''):''];
-    if(mi)r.push(unOf(c,two));if(!two)r.push(c.ded||'');out.push(r)});
-  const tr=two?['合計','',T.me+T.f,T.me,T.f]:['合計','',T.total,T.me,T.f,T.me+T.f,T.sup];if(mi)tr.push(sum(rows,x=>unOf(x.c,two)));if(!two)tr.push(T.ded||'');out.push(tr);
+    const r=[d.date,wd(d.date),firstOf(c,st,two,mi)??'',st==='meoff'?'休假':c.delivered,c.fOff?'休假':(c.fDelivered??'')];
+    if(!two)r.push(c.supOn?(c.sDelivered??''):'');if(mi)r.push(unOf(c,two));if(!two)r.push(c.ded||'');out.push(r)});
+  const tr=['合計','',firstTot(rows,two,mi).t,T.me,T.f];if(!two)tr.push(T.sup);if(mi)tr.push(sum(rows,x=>unOf(x.c,two)));if(!two)tr.push(T.ded||'');out.push(tr);
   if(!two){out.push([M+' 薪資','',(T.pay).toFixed(2)]);if(T.ded)out.push([M+' 實領（扣款後）','',(T.pay-T.ded).toFixed(2)])}
   dl(`ParcelPay結算_${two?'兩人_':''}${from}_${to}.csv`,csv(out),'text/csv;charset=utf-8')}
 function vSettle(){
   const{from,to,rows,all,T}=settleData(),P=esc(S.settings.partner),M=esc(S.settings.me),two=sTwo(),mi=sMiss(),hasSup=!two&&T.supDays>0;
-  const tw=weekStart(today()),lw=addDays(tw,-7),nCol=3+(hasSup?1:0)+(mi?1:0),unT=sum(rows,x=>unOf(x.c,two));
+  const tw=weekStart(today()),lw=addDays(tw,-7),nCol=3+(hasSup?1:0)+(mi?1:0),unT=sum(rows,x=>unOf(x.c,two)),lb=firstLbl(two,mi),ft=firstTot(rows,two,mi);
   return `
   <div class="card"><div class="chips" style="margin:0">
       <span class="chip pick ${from===tw&&to===addDays(tw,6)?'sel':''}" onclick="setSettle('this')">本週</span>
@@ -925,9 +932,9 @@ function vSettle(){
     <div class="chips"><span class="chip pick ${two?'sel':''}" onclick="setUI('s2',${!two})">${two?'☑':'☐'} 只看我們兩人</span><span class="chip pick ${mi?'sel':''}" onclick="setUI('sMiss',${!mi})">${mi?'☑':'☐'} 顯示未送</span></div>
   </div>
   <div class="card"><h3>每日件數${two?'（兩人，不含支援）':''}</h3>
-    ${all.length?`<div class="tbl"><table><thead><tr><th>日期</th><th>${two?'兩人':'總數'}</th><th>${M}</th><th>${P}</th>${hasSup?'<th>支援</th>':''}${mi?'<th>未送</th>':''}</tr></thead><tbody>
-    ${all.map(({d,c,st})=>(st==='off'||st==='none')?`<tr class="dim" onclick="curDate='${d.date}';go('day')"><td>${md(d.date)}<span class="mut">${wd(d.date)}</span></td><td colspan="${nCol}" style="text-align:center">${st==='off'?'全員休息':'<span class="warnc">未記錄</span>'}</td></tr>`:`<tr onclick="curDate='${d.date}';go('day')"><td>${md(d.date)}<span class="mut">${wd(d.date)}</span>${d.locked?'':' <span class="warnc" title="未結算">●</span>'}</td><td>${two?(pairOf(c,st)??'—'):(c.T??'—')}</td><td class="acc">${st==='meoff'?'<span class="warnc">休</span>':c.delivered}</td><td>${c.fOff?'<span class="warnc">休</span>':(c.fDelivered??'—')}</td>${hasSup?`<td>${c.supOn?(c.sDelivered??'—'):''}</td>`:''}${mi?`<td class="mut">${unOf(c,two)}</td>`:''}</tr>`).join('')}
-    </tbody><tfoot><tr><td>合計</td><td>${two?`${T.me+T.f}${T.fMissing?'*':''}`:T.total}</td><td class="acc">${T.me}</td><td>${T.f}${T.fMissing?'*':''}</td>${hasSup?`<td>${T.sup}</td>`:''}${mi?`<td>${unT}</td>`:''}</tr></tfoot></table></div>
+    ${all.length?`<div class="tbl"><table><thead><tr><th>日期</th><th>${lb==='派單總數'?'派單':'合計'}</th><th>${M}</th><th>${P}</th>${hasSup?'<th>支援</th>':''}${mi?'<th>未送</th>':''}</tr></thead><tbody>
+    ${all.map(({d,c,st})=>(st==='off'||st==='none')?`<tr class="dim" onclick="curDate='${d.date}';go('day')"><td>${md(d.date)}<span class="mut">${wd(d.date)}</span></td><td colspan="${nCol}" style="text-align:center">${st==='off'?'全員休息':'<span class="warnc">未記錄</span>'}</td></tr>`:`<tr onclick="curDate='${d.date}';go('day')"><td>${md(d.date)}<span class="mut">${wd(d.date)}</span>${d.locked?'':' <span class="warnc" title="未結算">●</span>'}</td><td>${firstOf(c,st,two,mi)??'—'}</td><td class="acc">${st==='meoff'?'<span class="warnc">休</span>':c.delivered}</td><td>${c.fOff?'<span class="warnc">休</span>':(c.fDelivered??'—')}</td>${hasSup?`<td>${c.supOn?(c.sDelivered??'—'):''}</td>`:''}${mi?`<td class="mut">${unOf(c,two)}</td>`:''}</tr>`).join('')}
+    </tbody><tfoot><tr><td>合計</td><td>${ft.t}${ft.bad?'*':''}</td><td class="acc">${T.me}</td><td>${T.f}${T.fMissing?'*':''}</td>${hasSup?`<td>${T.sup}</td>`:''}${mi?`<td>${unT}</td>`:''}</tr></tfoot></table></div>
     <div class="legend"><span>${T.work} 天上班${T.meoff?` · ${T.meoff} 我休`:''}${T.off?` · ${T.off} 全休`:''}</span>${rows.some(x=>!x.d.locked)?'<span><span class="warnc">●</span> 未結算</span>':''}${T.fMissing?`<span>* ${P} 有天缺數字</span>`:''}</div>`:'<div class="mut">這段期間沒有紀錄</div>'}
   </div>
   <div class="card"><h3>每人合計</h3>
